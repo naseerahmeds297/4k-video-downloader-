@@ -26,6 +26,9 @@ jobs:
       - name: Create project files
         run: |
           mkdir -p app/src/main/java/com/naseer/grabber
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
 
           cat > settings.gradle.kts << 'EOF'
           pluginManagement {
@@ -50,18 +53,21 @@ jobs:
           plugins {
               id("com.android.application") version "8.5.2" apply false
               id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
           }
           EOF
 
           cat > gradle.properties << 'EOF'
-          org.gradle.jvmargs=-Xmx3g
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
           android.useAndroidX=true
+          kotlin.daemon.jvmargs=-Xmx3g
           EOF
 
           cat > app/build.gradle.kts << 'EOF'
           plugins {
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
           }
 
           android {
@@ -72,11 +78,15 @@ jobs:
                   applicationId = "com.naseer.grabber"
                   minSdk = 29
                   targetSdk = 34
-                  versionCode = 3
-                  versionName = "3.0"
+                  versionCode = 4
+                  versionName = "4.0"
                   ndk {
                       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
                   }
+              }
+
+              buildFeatures {
+                  compose = true
               }
 
               compileOptions {
@@ -90,12 +100,29 @@ jobs:
                   jniLibs {
                       useLegacyPackaging = true
                   }
+                  resources {
+                      excludes += listOf(
+                          "/META-INF/{AL2.0,LGPL2.1}",
+                          "META-INF/DEPENDENCIES",
+                          "META-INF/LICENSE*",
+                          "META-INF/NOTICE*",
+                          "META-INF/INDEX.LIST"
+                      )
+                  }
               }
           }
 
           dependencies {
-              implementation("io.github.junkfood02.youtubedl-android:library:0.17.2")
-              implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.17.2")
+              implementation(platform("androidx.compose:compose-bom:2024.09.03"))
+              implementation("androidx.activity:activity-compose:1.9.2")
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.foundation:foundation")
+              implementation("androidx.compose.animation:animation")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+              implementation("io.coil-kt:coil-compose:2.7.0")
+              implementation("io.github.junkfood02.youtubedl-android:library:0.17.4")
+              implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.17.4")
           }
           EOF
 
@@ -103,17 +130,21 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
               <uses-permission android:name="android.permission.WAKE_LOCK" />
               <application
                   android:label="Video Downloader"
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:theme="@style/AppTheme">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
-                      android:launchMode="singleTop">
+                      android:launchMode="singleTop"
+                      android:windowSoftInputMode="adjustResize">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -132,54 +163,434 @@ jobs:
           </manifest>
           EOF
 
-          cat > app/src/main/java/com/naseer/grabber/Store.kt << 'EOF'
+          cat > app/src/main/res/values/themes.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+                  <item name="android:windowBackground">@color/bg</item>
+                  <item name="android:statusBarColor">@android:color/transparent</item>
+                  <item name="android:navigationBarColor">@android:color/transparent</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/colors.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="bg">#FF0B0B14</color>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher_background.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient
+                  android:angle="315"
+                  android:endColor="#FF22D3EE"
+                  android:startColor="#FF8B5CF6" />
+          </shape>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:pathData="M54,30 L54,60"
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeLineCap="round"
+                  android:strokeWidth="7" />
+              <path
+                  android:fillColor="#00000000"
+                  android:pathData="M40,48 L54,62 L68,48"
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeLineCap="round"
+                  android:strokeLineJoin="round"
+                  android:strokeWidth="7" />
+              <path
+                  android:pathData="M36,76 L72,76"
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeLineCap="round"
+                  android:strokeWidth="7" />
+          </vector>
+          EOF
+
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+
+          cat > app/src/main/java/com/naseer/grabber/Data.kt << 'EOF'
           package com.naseer.grabber
 
           import android.app.Application
+          import android.content.Context
+          import android.content.SharedPreferences
+          import android.net.ConnectivityManager
+          import android.net.NetworkCapabilities
           import android.os.Handler
           import android.os.Looper
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableIntStateOf
+          import androidx.compose.runtime.mutableStateListOf
+          import androidx.compose.runtime.mutableStateOf
+          import androidx.compose.runtime.setValue
           import com.yausername.ffmpeg.FFmpeg
           import com.yausername.youtubedl_android.YoutubeDL
-          import java.util.concurrent.CopyOnWriteArrayList
-          import java.util.concurrent.atomic.AtomicBoolean
+          import com.yausername.youtubedl_android.YoutubeDLRequest
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.io.File
+          import java.util.Locale
 
-          enum class State { QUEUED, RUNNING, DONE, FAILED, CANCELLED }
+          enum class DlState { QUEUED, RUNNING, PAUSED, DONE, FAILED, CANCELLED }
 
-          class Item(val id: Int, val url: String, val height: Int) {
-              @Volatile var title: String = url
-              @Volatile var progress: Int = 0
-              @Volatile var state: State = State.QUEUED
-              @Volatile var message: String = ""
-              @Volatile var fileName: String = ""
-              @Volatile var uri: String = ""
-              @Volatile var mime: String = "video/mp4"
+          class DlItem(
+              val id: Int,
+              val url: String,
+              val height: Int,
+              val audio: Boolean,
+              val audioFmt: String,
+              titleInit: String,
+              thumbInit: String
+          ) {
+              var title by mutableStateOf(titleInit)
+              var thumb by mutableStateOf(thumbInit)
+              var progress by mutableIntStateOf(0)
+              var state by mutableStateOf(DlState.QUEUED)
+              var speed by mutableStateOf("")
+              var eta by mutableStateOf("")
+              var message by mutableStateOf("")
+              var fileName by mutableStateOf("")
+              var uri by mutableStateOf("")
+              var mime by mutableStateOf("video/mp4")
 
-              fun qualityLabel(): String = if (height >= 2160) "4K" else "${height}p"
-              fun isActive(): Boolean = state == State.QUEUED || state == State.RUNNING
+              fun qualityLabel(): String {
+                  if (audio) return audioFmt.uppercase()
+                  if (height >= 2160) return "4K"
+                  if (height >= 1440) return "2K"
+                  return "${height}p"
+              }
+
+              fun isActive(): Boolean = state == DlState.QUEUED || state == DlState.RUNNING
           }
 
-          object Store {
-              val items = CopyOnWriteArrayList<Item>()
-              @Volatile var listener: (() -> Unit)? = null
+          class HistoryEntry(
+              val title: String,
+              val fileName: String,
+              val uri: String,
+              val mime: String,
+              val quality: String,
+              val audio: Boolean,
+              val thumb: String,
+              val time: Long,
+              val size: Long
+          )
+
+          class PlEntry(val title: String, val url: String) {
+              var selected by mutableStateOf(true)
+          }
+
+          class FormatInfo(val height: Int, val size: Long, val hasVideo: Boolean, val hasAudio: Boolean)
+
+          class PreviewInfo(
+              val url: String,
+              val title: String,
+              val thumb: String,
+              val duration: Long,
+              val uploader: String,
+              val maxHeight: Int,
+              val formats: List<FormatInfo>
+          )
+
+          object Fmt {
+              fun size(b: Long): String {
+                  if (b <= 0L) return "?"
+                  val mb = b / 1048576.0
+                  return if (mb >= 1024.0) String.format(Locale.US, "%.1f GB", mb / 1024.0)
+                  else String.format(Locale.US, "%.0f MB", mb)
+              }
+
+              fun dur(s: Long): String {
+                  if (s <= 0L) return ""
+                  val h = s / 3600
+                  val m = (s % 3600) / 60
+                  val sec = s % 60
+                  return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec)
+                  else String.format(Locale.US, "%d:%02d", m, sec)
+              }
+
+              fun eta(sec: Long): String {
+                  if (sec < 0L) return ""
+                  val m = sec / 60
+                  val s = sec % 60
+                  return String.format(Locale.US, "%d:%02d", m, s)
+              }
+
+              fun clean(msg: String?): String {
+                  val m = (msg ?: "Unknown error").trim()
+                  if (m.contains("JavaScript runtime", true) || m.contains("Sign in to confirm", true)) {
+                      return "YouTube is blocking this download engine right now. Other sites still work. Try Update engine in Settings, or try again later."
+                  }
+                  val lines = m.lines().filter { it.isNotBlank() }
+                  return lines.takeLast(2).joinToString(" ").take(300)
+              }
+          }
+
+          fun extractUrl(t: String): String {
+              return Regex("https?://\\S+").find(t)?.value ?: ""
+          }
+
+          fun isUrl(t: String): Boolean {
+              return Regex("^https?://\\S+$").matches(t.trim())
+          }
+
+          fun isPlaylistUrl(url: String): Boolean {
+              return url.contains("/playlist?") ||
+                  (url.contains("list=") && !url.contains("v=") && !url.contains("youtu.be/"))
+          }
+
+          private fun JSONObject.s(k: String): String {
+              return if (isNull(k)) "" else optString(k, "")
+          }
+
+          object AppSettings {
+              var theme by mutableIntStateOf(0)
+              var defaultQuality by mutableIntStateOf(2)
+              var wifiOnly by mutableStateOf(false)
+              var autoUpdate by mutableStateOf(true)
+              var folder by mutableStateOf("Video Downloader")
+              private var prefs: SharedPreferences? = null
+
+              fun load(ctx: Context) {
+                  val p = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                  prefs = p
+                  theme = p.getInt("theme", 0)
+                  defaultQuality = p.getInt("quality", 2)
+                  wifiOnly = p.getBoolean("wifi", false)
+                  autoUpdate = p.getBoolean("autoupdate", true)
+                  folder = p.getString("folder", "Video Downloader") ?: "Video Downloader"
+                  HomeState.qIdx = defaultQuality
+              }
+
+              fun save() {
+                  prefs?.edit()
+                      ?.putInt("theme", theme)
+                      ?.putInt("quality", defaultQuality)
+                      ?.putBoolean("wifi", wifiOnly)
+                      ?.putBoolean("autoupdate", autoUpdate)
+                      ?.putString("folder", folder)
+                      ?.apply()
+              }
+
+              fun folderName(): String {
+                  val f = folder.replace(Regex("[\\\\/:*?\"<>|]"), "").trim()
+                  return if (f.isEmpty()) "Video Downloader" else f
+              }
+          }
+
+          object Net {
+              fun isWifi(ctx: Context): Boolean {
+                  val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return true
+                  val c = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+                  return c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                      c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+              }
+          }
+
+          object HomeState {
+              var link by mutableStateOf("")
+              var audio by mutableStateOf(false)
+              var qIdx by mutableIntStateOf(2)
+              var aIdx by mutableIntStateOf(0)
+              var preview by mutableStateOf<PreviewInfo?>(null)
+              var playlist by mutableStateOf<List<PlEntry>?>(null)
+              var loading by mutableStateOf(false)
+              var error by mutableStateOf("")
+              var previewedUrl: String = ""
+
+              fun reset() {
+                  link = ""
+                  preview = null
+                  playlist = null
+                  error = ""
+                  previewedUrl = ""
+                  loading = false
+              }
+
+              fun startPreview(app: Application, url: String) {
+                  previewedUrl = url
+                  loading = true
+                  error = ""
+                  preview = null
+                  playlist = null
+                  Thread {
+                      try {
+                          if (isPlaylistUrl(url)) {
+                              val entries = Probe.playlist(app, url)
+                              AppStore.postMain {
+                                  if (previewedUrl == url) {
+                                      playlist = entries
+                                      loading = false
+                                  }
+                              }
+                          } else {
+                              val p = Probe.fetch(app, url)
+                              AppStore.postMain {
+                                  if (previewedUrl == url) {
+                                      preview = p
+                                      loading = false
+                                  }
+                              }
+                          }
+                      } catch (e: Exception) {
+                          val m = Fmt.clean(e.message)
+                          AppStore.postMain {
+                              if (previewedUrl == url) {
+                                  error = m
+                                  loading = false
+                              }
+                          }
+                      }
+                  }.start()
+              }
+
+              fun loadPlaylist(app: Application, url: String) {
+                  loading = true
+                  error = ""
+                  Thread {
+                      try {
+                          val entries = Probe.playlist(app, url)
+                          AppStore.postMain {
+                              playlist = entries
+                              preview = null
+                              loading = false
+                          }
+                      } catch (e: Exception) {
+                          val m = Fmt.clean(e.message)
+                          AppStore.postMain {
+                              error = m
+                              loading = false
+                          }
+                      }
+                  }.start()
+              }
+          }
+
+          object AppStore {
+              val items = mutableStateListOf<DlItem>()
+              val history = mutableStateListOf<HistoryEntry>()
+              var confetti by mutableIntStateOf(0)
+              var clipLink by mutableStateOf("")
+              var engineStatus by mutableStateOf("Starting engine...")
               private var nextId = 1
-              private val handler = Handler(Looper.getMainLooper())
-              private val pending = AtomicBoolean(false)
+              private val main = Handler(Looper.getMainLooper())
+              private var prefs: SharedPreferences? = null
+
+              fun postMain(r: () -> Unit) {
+                  main.post { r() }
+              }
+
+              fun init(ctx: Context) {
+                  prefs = ctx.getSharedPreferences("history", Context.MODE_PRIVATE)
+                  loadHistory()
+              }
 
               @Synchronized
-              fun add(url: String, height: Int): Item {
-                  val item = Item(nextId++, url, height)
+              fun newItem(url: String, h: Int, audio: Boolean, fmt: String, title: String, thumb: String): DlItem {
+                  val item = DlItem(nextId++, url, h, audio, fmt, title, thumb)
                   items.add(0, item)
                   return item
               }
 
               fun activeCount(): Int = items.count { it.isActive() }
 
-              fun changed() {
-                  if (pending.compareAndSet(false, true)) {
-                      handler.postDelayed({
-                          pending.set(false)
-                          listener?.invoke()
-                      }, 300)
+              fun clearFinished() {
+                  items.removeAll { it.state == DlState.DONE || it.state == DlState.FAILED || it.state == DlState.CANCELLED }
+              }
+
+              fun resume(ctx: Context, item: DlItem) {
+                  item.message = ""
+                  item.speed = ""
+                  item.eta = ""
+                  item.state = DlState.QUEUED
+                  DownloadService.enqueue(ctx, item.id)
+              }
+
+              fun retry(ctx: Context, item: DlItem) {
+                  File(ctx.cacheDir, "dl_${item.id}").deleteRecursively()
+                  item.progress = 0
+                  resume(ctx, item)
+              }
+
+              fun discard(ctx: Context, item: DlItem) {
+                  item.state = DlState.CANCELLED
+                  File(ctx.cacheDir, "dl_${item.id}").deleteRecursively()
+              }
+
+              fun addHistory(e: HistoryEntry) {
+                  history.add(0, e)
+                  while (history.size > 300) history.removeAt(history.size - 1)
+                  saveHistory()
+              }
+
+              fun removeHistory(e: HistoryEntry) {
+                  history.remove(e)
+                  saveHistory()
+              }
+
+              fun clearHistory() {
+                  history.clear()
+                  saveHistory()
+              }
+
+              private fun saveHistory() {
+                  val arr = JSONArray()
+                  for (h in history) {
+                      val o = JSONObject()
+                      o.put("t", h.title)
+                      o.put("f", h.fileName)
+                      o.put("u", h.uri)
+                      o.put("m", h.mime)
+                      o.put("q", h.quality)
+                      o.put("a", h.audio)
+                      o.put("th", h.thumb)
+                      o.put("d", h.time)
+                      o.put("s", h.size)
+                      arr.put(o)
+                  }
+                  prefs?.edit()?.putString("list", arr.toString())?.apply()
+              }
+
+              private fun loadHistory() {
+                  val s = prefs?.getString("list", null) ?: return
+                  try {
+                      val arr = JSONArray(s)
+                      for (i in 0 until arr.length()) {
+                          val o = arr.getJSONObject(i)
+                          history.add(
+                              HistoryEntry(
+                                  o.optString("t"), o.optString("f"), o.optString("u"), o.optString("m"),
+                                  o.optString("q"), o.optBoolean("a"), o.optString("th"),
+                                  o.optLong("d"), o.optLong("s")
+                              )
+                          )
+                      }
+                  } catch (e: Exception) {
                   }
               }
           }
@@ -199,10 +610,83 @@ jobs:
               @Synchronized
               fun updateOnce(app: Application, force: Boolean): String {
                   ensure(app)
-                  if (updated && !force) return "already updated"
+                  if (updated && !force) return "up to date"
                   val r = YoutubeDL.getInstance().updateYoutubeDL(app)
                   updated = true
                   return "$r"
+              }
+          }
+
+          object Probe {
+              fun fetch(app: Application, url: String): PreviewInfo {
+                  Engine.ensure(app)
+                  val req = YoutubeDLRequest(url)
+                  req.addOption("--dump-single-json")
+                  req.addOption("--no-playlist")
+                  req.addOption("--no-warnings")
+                  val out = YoutubeDL.getInstance().execute(req, null, null).out
+                  val start = out.indexOf('{')
+                  if (start < 0) throw Exception("Could not read video info")
+                  val o = JSONObject(out.substring(start))
+                  val fmts = ArrayList<FormatInfo>()
+                  var maxH = 0
+                  val fa = o.optJSONArray("formats")
+                  if (fa != null) {
+                      for (i in 0 until fa.length()) {
+                          val f = fa.optJSONObject(i) ?: continue
+                          val h = f.optInt("height", 0)
+                          val vc = f.s("vcodec")
+                          val ac = f.s("acodec")
+                          var sz = f.optLong("filesize", 0L)
+                          if (sz <= 0L) sz = f.optLong("filesize_approx", 0L)
+                          val hasV = vc.isNotEmpty() && vc != "none" && h > 0
+                          val hasA = ac.isNotEmpty() && ac != "none"
+                          if (hasV && h > maxH) maxH = h
+                          fmts.add(FormatInfo(h, sz, hasV, hasA))
+                      }
+                  }
+                  var uploader = o.s("uploader")
+                  if (uploader.isEmpty()) uploader = o.s("channel")
+                  return PreviewInfo(url, o.s("title"), o.s("thumbnail"), o.optLong("duration", 0L), uploader, maxH, fmts)
+              }
+
+              fun estimate(p: PreviewInfo, h: Int, audio: Boolean): Long {
+                  val a = p.formats.filter { it.hasAudio && !it.hasVideo && it.size > 0L }.maxOfOrNull { it.size } ?: 0L
+                  if (audio) return a
+                  val vids = p.formats.filter { it.hasVideo && it.height <= h }
+                  if (vids.isEmpty()) return 0L
+                  val bestH = vids.maxOf { it.height }
+                  val atBest = vids.filter { it.height == bestH }
+                  val v = atBest.filter { !it.hasAudio }.maxOfOrNull { it.size } ?: 0L
+                  if (v > 0L) return v + a
+                  return atBest.maxOfOrNull { it.size } ?: 0L
+              }
+
+              fun playlist(app: Application, url: String): List<PlEntry> {
+                  Engine.ensure(app)
+                  val req = YoutubeDLRequest(url)
+                  req.addOption("--flat-playlist")
+                  req.addOption("--playlist-end", "100")
+                  req.addOption("--print", "%(id)s\t%(title)s\t%(url)s")
+                  val out = YoutubeDL.getInstance().execute(req, null, null).out
+                  val res = ArrayList<PlEntry>()
+                  var n = 0
+                  for (line in out.lines()) {
+                      val p = line.split("\t")
+                      if (p.size < 3) continue
+                      n++
+                      val id = p[0].trim()
+                      var title = p[1].trim()
+                      var u = p[2].trim()
+                      if (!u.startsWith("http")) {
+                          if (id.isEmpty() || id == "NA") continue
+                          u = "https://www.youtube.com/watch?v=$id"
+                      }
+                      if (title.isEmpty() || title == "NA") title = "Video $n"
+                      res.add(PlEntry(title, u))
+                  }
+                  if (res.isEmpty()) throw Exception("No videos found in this playlist")
+                  return res
               }
           }
           EOF
@@ -236,9 +720,11 @@ jobs:
               companion object {
                   const val ACTION_START = "com.naseer.grabber.START"
                   const val ACTION_CANCEL = "com.naseer.grabber.CANCEL"
+                  const val ACTION_PAUSE = "com.naseer.grabber.PAUSE"
                   const val CH_PROGRESS = "progress"
                   const val CH_DONE = "done"
                   const val FG_ID = 1
+                  private val SPEED = Regex("at\\s+(\\S+/s)")
 
                   fun enqueue(ctx: Context, id: Int) {
                       val i = Intent(ctx, DownloadService::class.java)
@@ -250,6 +736,13 @@ jobs:
                   fun cancel(ctx: Context, id: Int) {
                       val i = Intent(ctx, DownloadService::class.java)
                           .setAction(ACTION_CANCEL)
+                          .putExtra("id", id)
+                      ctx.startService(i)
+                  }
+
+                  fun pause(ctx: Context, id: Int) {
+                      val i = Intent(ctx, DownloadService::class.java)
+                          .setAction(ACTION_PAUSE)
                           .putExtra("id", id)
                       ctx.startService(i)
                   }
@@ -277,7 +770,7 @@ jobs:
                       ACTION_START -> {
                           startFg()
                           val id = intent.getIntExtra("id", -1)
-                          val item = Store.items.firstOrNull { it.id == id }
+                          val item = AppStore.items.firstOrNull { it.id == id }
                           if (item != null) {
                               pool.execute { run(item) }
                           } else {
@@ -286,13 +779,16 @@ jobs:
                       }
                       ACTION_CANCEL -> {
                           cancelItem(intent.getIntExtra("id", -1))
-                          if (Store.activeCount() == 0) {
+                          if (AppStore.activeCount() == 0) {
                               stopForeground(Service.STOP_FOREGROUND_REMOVE)
                               stopSelf()
                           }
                       }
+                      ACTION_PAUSE -> {
+                          pauseItem(intent.getIntExtra("id", -1))
+                      }
                       else -> {
-                          if (Store.activeCount() == 0) stopSelf()
+                          if (AppStore.activeCount() == 0) stopSelf()
                       }
                   }
                   return START_NOT_STICKY
@@ -324,8 +820,8 @@ jobs:
               }
 
               private fun summary(): Notification {
-                  val running = Store.items.count { it.state == State.RUNNING }
-                  val waiting = Store.items.count { it.state == State.QUEUED }
+                  val running = AppStore.items.count { it.state == DlState.RUNNING }
+                  val waiting = AppStore.items.count { it.state == DlState.QUEUED }
                   val text = when {
                       running > 0 && waiting > 0 -> "$running downloading, $waiting waiting"
                       running > 0 -> "$running downloading"
@@ -355,11 +851,13 @@ jobs:
                   ).build()
               }
 
-              private fun progressNotif(item: Item): Notification {
+              private fun progressNotif(item: DlItem): Notification {
+                  var text = item.qualityLabel() + "  " + (if (item.progress > 0) "${item.progress}%" else "Starting...")
+                  if (item.speed.isNotEmpty()) text += "  " + item.speed
                   val b = Notification.Builder(this, CH_PROGRESS)
                       .setSmallIcon(android.R.drawable.stat_sys_download)
                       .setContentTitle(item.title)
-                      .setContentText(item.qualityLabel() + "  " + (if (item.progress > 0) "${item.progress}%" else "Starting..."))
+                      .setContentText(text)
                       .setOngoing(true)
                       .setOnlyAlertOnce(true)
                       .setContentIntent(openAppIntent())
@@ -368,18 +866,18 @@ jobs:
                   return b.build()
               }
 
-              private fun notifyProgress(item: Item, force: Boolean = false) {
+              private fun notifyProgress(item: DlItem, force: Boolean = false) {
                   val now = System.currentTimeMillis()
                   val last = lastNotif[item.id] ?: 0L
                   if (!force && now - last < 1000) return
                   lastNotif[item.id] = now
-                  if (item.state == State.RUNNING) {
+                  if (item.state == DlState.RUNNING) {
                       nm.notify(1000 + item.id, progressNotif(item))
                   }
                   if (force) nm.notify(FG_ID, summary())
               }
 
-              private fun doneNotif(item: Item) {
+              private fun doneNotif(item: DlItem) {
                   val b = Notification.Builder(this, CH_DONE)
                       .setSmallIcon(android.R.drawable.stat_sys_download_done)
                       .setContentTitle("Download complete")
@@ -399,7 +897,7 @@ jobs:
                   nm.notify(5000 + item.id, b.build())
               }
 
-              private fun failNotif(item: Item) {
+              private fun failNotif(item: DlItem) {
                   val b = Notification.Builder(this, CH_DONE)
                       .setSmallIcon(android.R.drawable.stat_notify_error)
                       .setContentTitle("Download failed")
@@ -411,16 +909,14 @@ jobs:
               }
 
               private fun cancelItem(id: Int) {
-                  val item = Store.items.firstOrNull { it.id == id } ?: return
-                  if (item.state == State.QUEUED) {
-                      item.state = State.CANCELLED
+                  val item = AppStore.items.firstOrNull { it.id == id } ?: return
+                  if (item.state == DlState.QUEUED) {
+                      item.state = DlState.CANCELLED
                       nm.cancel(1000 + id)
-                      Store.changed()
                       return
                   }
-                  if (item.state == State.RUNNING) {
-                      item.state = State.CANCELLED
-                      Store.changed()
+                  if (item.state == DlState.RUNNING) {
+                      item.state = DlState.CANCELLED
                       try {
                           YoutubeDL.getInstance().destroyProcessById("dl$id")
                       } catch (e: Exception) {
@@ -428,45 +924,35 @@ jobs:
                   }
               }
 
-              private fun run(item: Item) {
-                  val start = synchronized(item) {
-                      if (item.state == State.QUEUED) {
-                          item.state = State.RUNNING
-                          true
-                      } else {
-                          false
-                      }
-                  }
-                  if (!start) {
-                      Store.changed()
-                      afterFinish()
-                      return
-                  }
-                  Store.changed()
-                  notifyProgress(item, true)
-
-                  val tmp = File(cacheDir, "dl_${item.id}")
-                  tmp.deleteRecursively()
-                  tmp.mkdirs()
-
-                  try {
-                      Engine.ensure(application)
-
-                      var maxH = 0
+              private fun pauseItem(id: Int) {
+                  val item = AppStore.items.firstOrNull { it.id == id } ?: return
+                  if (item.state == DlState.RUNNING) {
+                      item.state = DlState.PAUSED
+                      item.speed = ""
+                      item.eta = ""
+                      nm.cancel(1000 + id)
                       try {
-                          val info = YoutubeDL.getInstance().getInfo(item.url)
-                          val t = info.title
-                          if (!t.isNullOrBlank()) item.title = t
-                          maxH = info.formats?.maxOfOrNull { (it.height as Int?) ?: 0 } ?: 0
+                          YoutubeDL.getInstance().destroyProcessById("dl$id")
                       } catch (e: Exception) {
                       }
-                      if (item.state == State.CANCELLED) return
-                      if (maxH in 1 until item.height) item.message = "Video only offers up to ${maxH}p"
-                      Store.changed()
-                      notifyProgress(item, true)
+                  }
+              }
 
-                      val h = item.height
-                      val req = YoutubeDLRequest(item.url)
+              private fun buildRequest(item: DlItem, tmp: File, alt: Boolean): YoutubeDLRequest {
+                  val req = YoutubeDLRequest(item.url)
+                  val h = item.height
+                  if (item.audio) {
+                      if (item.audioFmt == "mp3") {
+                          req.addOption("-f", "ba/b")
+                          req.addOption("-x")
+                          req.addOption("--audio-format", "mp3")
+                          req.addOption("--audio-quality", "0")
+                      } else {
+                          req.addOption("-f", "ba[ext=m4a]/ba/b")
+                          req.addOption("-x")
+                          req.addOption("--audio-format", "m4a")
+                      }
+                  } else {
                       req.addOption("-f", "bv*[height<=$h]+ba/b[height<=$h]/b")
                       if (h <= 1080) {
                           req.addOption("-S", "res,ext:mp4:m4a")
@@ -475,58 +961,132 @@ jobs:
                           req.addOption("-S", "res,vcodec:vp9")
                           req.addOption("--merge-output-format", "mkv")
                       }
-                      req.addOption("--no-playlist")
-                      req.addOption("-o", tmp.absolutePath + "/%(title).70s_%(height)sp.%(ext)s")
+                  }
+                  req.addOption("--no-playlist")
+                  req.addOption("--concurrent-fragments", "4")
+                  req.addOption("--retries", "10")
+                  req.addOption("--fragment-retries", "10")
+                  if (alt) req.addOption("--extractor-args", "youtube:player_client=android_vr")
+                  val name = if (item.audio) "/%(title).70s.%(ext)s" else "/%(title).70s_%(height)sp.%(ext)s"
+                  req.addOption("-o", tmp.absolutePath + name)
+                  return req
+              }
 
-                      YoutubeDL.getInstance().execute(req, "dl${item.id}") { p, _, _ ->
-                          if (p >= 0) item.progress = p.toInt()
-                          Store.changed()
-                          notifyProgress(item)
+              private fun runDownload(item: DlItem, tmp: File, alt: Boolean) {
+                  val req = buildRequest(item, tmp, alt)
+                  YoutubeDL.getInstance().execute(req, "dl${item.id}") { p, etaSec, line ->
+                      if (p >= 0) item.progress = p.toInt()
+                      val m = SPEED.find(line)
+                      if (m != null) item.speed = m.groupValues[1]
+                      item.eta = Fmt.eta(etaSec)
+                      notifyProgress(item)
+                  }
+              }
+
+              private fun run(item: DlItem) {
+                  val start = synchronized(item) {
+                      if (item.state == DlState.QUEUED) {
+                          item.state = DlState.RUNNING
+                          true
+                      } else {
+                          false
                       }
+                  }
+                  if (!start) {
+                      afterFinish()
+                      return
+                  }
+                  item.message = ""
+                  item.speed = ""
+                  item.eta = ""
+                  notifyProgress(item, true)
 
-                      if (item.state == State.CANCELLED) return
+                  val tmp = File(cacheDir, "dl_${item.id}")
+                  tmp.mkdirs()
+
+                  try {
+                      if (AppSettings.wifiOnly && !Net.isWifi(this)) {
+                          throw Exception("Wi-Fi only is ON. Connect to Wi-Fi or turn it off in Settings.")
+                      }
+                      Engine.ensure(application)
+
+                      if (item.thumb.isEmpty() || item.title == item.url) {
+                          try {
+                              val p = Probe.fetch(application, item.url)
+                              if (p.title.isNotBlank()) item.title = p.title
+                              if (p.thumb.isNotBlank()) item.thumb = p.thumb
+                              if (!item.audio && p.maxHeight in 1 until item.height) {
+                                  item.message = "Video offers up to ${p.maxHeight}p"
+                              }
+                          } catch (e: Exception) {
+                          }
+                      }
+                      if (item.state != DlState.RUNNING) return
+                      notifyProgress(item, true)
+
+                      val isYoutube = item.url.contains("youtu", true)
+                      var attempt = 0
+                      while (true) {
+                          try {
+                              runDownload(item, tmp, attempt == 1)
+                              break
+                          } catch (e: Exception) {
+                              if (attempt == 0 && isYoutube && item.state == DlState.RUNNING) {
+                                  attempt++
+                                  item.progress = 0
+                                  continue
+                              }
+                              throw e
+                          }
+                      }
+                      if (item.state != DlState.RUNNING) return
 
                       val all = tmp.listFiles()
                           ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
                           ?: emptyList()
                       val partRegex = Regex(".*\\.f[0-9A-Za-z_-]+\\.[A-Za-z0-9]+")
                       val merged = all.filter { !partRegex.matches(it.name) }
-                      val files = listOfNotNull((if (merged.isNotEmpty()) merged else all).maxByOrNull { it.length() })
-                      if (files.isEmpty()) throw Exception("No file was downloaded")
+                      val best = (if (merged.isNotEmpty()) merged else all).maxByOrNull { it.length() }
+                          ?: throw Exception("No file was downloaded")
 
-                      var lastUri: Uri? = null
-                      var lastMime = "video/mp4"
-                      for (f in files) {
-                          lastMime = mimeFor(f)
-                          lastUri = saveToMovies(f, lastMime)
-                          f.delete()
-                      }
-                      item.fileName = files.joinToString(", ") { it.name }
-                      item.uri = lastUri?.toString() ?: ""
-                      item.mime = lastMime
+                      val mime = mimeFor(best)
+                      val size = best.length()
+                      val uri = saveToStorage(best, mime, item.audio)
+                      item.fileName = best.name
+                      item.uri = uri.toString()
+                      item.mime = mime
                       item.progress = 100
-                      item.state = State.DONE
+                      item.speed = ""
+                      item.eta = ""
+                      item.state = DlState.DONE
                       nm.cancel(1000 + item.id)
                       doneNotif(item)
+                      val entry = HistoryEntry(
+                          item.title, best.name, item.uri, mime, item.qualityLabel(),
+                          item.audio, item.thumb, System.currentTimeMillis(), size
+                      )
+                      AppStore.postMain {
+                          AppStore.addHistory(entry)
+                          AppStore.confetti = AppStore.confetti + 1
+                      }
                   } catch (e: Exception) {
-                      if (item.state != State.CANCELLED) {
-                          item.state = State.FAILED
-                          item.message = (e.message ?: "Unknown error").trim().lines().last().take(160)
+                      if (item.state == DlState.RUNNING) {
+                          item.state = DlState.FAILED
+                          item.message = Fmt.clean(e.message)
                           nm.cancel(1000 + item.id)
                           failNotif(item)
                       }
                   } finally {
-                      if (item.state == State.CANCELLED) nm.cancel(1000 + item.id)
+                      if (item.state != DlState.RUNNING) nm.cancel(1000 + item.id)
                       lastNotif.remove(item.id)
-                      tmp.deleteRecursively()
-                      Store.changed()
+                      if (item.state != DlState.PAUSED) tmp.deleteRecursively()
                       afterFinish()
                   }
               }
 
               @Synchronized
               private fun afterFinish() {
-                  if (Store.activeCount() == 0) {
+                  if (AppStore.activeCount() == 0) {
                       stopForeground(Service.STOP_FOREGROUND_REMOVE)
                       stopSelf()
                   } else {
@@ -538,21 +1098,1117 @@ jobs:
                   "mp4" -> "video/mp4"
                   "mkv" -> "video/x-matroska"
                   "webm" -> "video/webm"
+                  "mp3" -> "audio/mpeg"
+                  "m4a" -> "audio/mp4"
+                  "aac" -> "audio/aac"
+                  "opus", "ogg" -> "audio/ogg"
                   else -> "video/mp4"
               }
 
-              private fun saveToMovies(f: File, mime: String): Uri {
+              private fun saveToStorage(f: File, mime: String, audio: Boolean): Uri {
+                  val folder = AppSettings.folderName()
+                  val base = if (audio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
                   val values = ContentValues().apply {
-                      put(MediaStore.Video.Media.DISPLAY_NAME, f.name)
-                      put(MediaStore.Video.Media.MIME_TYPE, mime)
-                      put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Video Downloader")
+                      put(MediaStore.MediaColumns.DISPLAY_NAME, f.name)
+                      put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                      put(MediaStore.MediaColumns.RELATIVE_PATH, "$base/$folder")
                   }
-                  val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                      ?: throw Exception("Could not create file in Movies")
+                  val collection = if (audio) {
+                      MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                  } else {
+                      MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                  }
+                  val uri = contentResolver.insert(collection, values)
+                      ?: throw Exception("Could not create the file in storage")
                   contentResolver.openOutputStream(uri)!!.use { out ->
                       f.inputStream().use { it.copyTo(out) }
                   }
+                  f.delete()
                   return uri
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/naseer/grabber/Theme.kt << 'EOF'
+          package com.naseer.grabber
+
+          import androidx.compose.animation.*
+          import androidx.compose.animation.core.*
+          import androidx.compose.foundation.*
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.rounded.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.draw.scale
+          import androidx.compose.ui.geometry.Offset
+          import androidx.compose.ui.geometry.Size
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.SolidColor
+          import androidx.compose.ui.graphics.StrokeCap
+          import androidx.compose.ui.graphics.drawscope.Stroke
+          import androidx.compose.ui.graphics.drawscope.rotate
+          import androidx.compose.ui.graphics.vector.ImageVector
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.Dp
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import kotlinx.coroutines.delay
+
+          val Violet = Color(0xFF8B5CF6)
+          val Sky = Color(0xFF3B82F6)
+          val Aqua = Color(0xFF22D3EE)
+          val Rose = Color(0xFFF43F5E)
+          val Mint = Color(0xFF22C55E)
+          val Amber = Color(0xFFFBBF24)
+          val BgDark = Color(0xFF0B0B14)
+          val BgLight = Color(0xFFF3F4FB)
+
+          val LocalDark = compositionLocalOf { true }
+
+          @Composable
+          fun AppTheme(content: @Composable () -> Unit) {
+              val dark = when (AppSettings.theme) {
+                  0 -> true
+                  1 -> false
+                  else -> isSystemInDarkTheme()
+              }
+              val scheme = if (dark) {
+                  darkColorScheme(
+                      primary = Violet, secondary = Sky, tertiary = Aqua,
+                      background = BgDark, surface = Color(0xFF15151F),
+                      onBackground = Color.White, onSurface = Color.White
+                  )
+              } else {
+                  lightColorScheme(
+                      primary = Violet, secondary = Sky, tertiary = Aqua,
+                      background = BgLight, surface = Color.White,
+                      onBackground = Color(0xFF14142B), onSurface = Color(0xFF14142B)
+                  )
+              }
+              CompositionLocalProvider(LocalDark provides dark) {
+                  MaterialTheme(colorScheme = scheme, content = content)
+              }
+          }
+
+          @Composable
+          fun dim(): Color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f)
+
+          @Composable
+          fun AnimatedBackground() {
+              val dark = LocalDark.current
+              val inf = rememberInfiniteTransition(label = "bg")
+              val t by inf.animateFloat(
+                  initialValue = 0f,
+                  targetValue = 1f,
+                  animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
+                  label = "t"
+              )
+              Canvas(Modifier.fillMaxSize()) {
+                  drawRect(if (dark) BgDark else BgLight)
+                  val w = size.width
+                  val h = size.height
+                  val a = (t * 2.0 * Math.PI).toFloat()
+                  val s = kotlin.math.sin(a)
+                  val c = kotlin.math.cos(a)
+                  val k = if (dark) 1f else 0.55f
+                  val c1 = Offset(w * (0.15f + 0.12f * s), h * (0.12f + 0.05f * c))
+                  val c2 = Offset(w * (0.92f - 0.12f * c), h * (0.55f + 0.08f * s))
+                  val c3 = Offset(w * (0.30f + 0.10f * c), h * 0.97f)
+                  val r = w * 0.85f
+                  drawCircle(
+                      Brush.radialGradient(listOf(Violet.copy(alpha = 0.40f * k), Color.Transparent), center = c1, radius = r),
+                      radius = r, center = c1
+                  )
+                  drawCircle(
+                      Brush.radialGradient(listOf(Aqua.copy(alpha = 0.25f * k), Color.Transparent), center = c2, radius = r),
+                      radius = r, center = c2
+                  )
+                  drawCircle(
+                      Brush.radialGradient(listOf(Sky.copy(alpha = 0.28f * k), Color.Transparent), center = c3, radius = r),
+                      radius = r, center = c3
+                  )
+              }
+          }
+
+          @Composable
+          fun GlassCard(
+              modifier: Modifier = Modifier,
+              glow: Boolean = false,
+              content: @Composable ColumnScope.() -> Unit
+          ) {
+              val dark = LocalDark.current
+              val shape = RoundedCornerShape(22.dp)
+              val fill = if (dark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.85f)
+              val border = if (dark) Color.White.copy(alpha = 0.14f) else Color(0x1A000000)
+              val inf = rememberInfiniteTransition(label = "glow")
+              val a by inf.animateFloat(
+                  initialValue = 0.25f,
+                  targetValue = 0.95f,
+                  animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
+                  label = "a"
+              )
+              val stroke: Brush = if (glow) {
+                  Brush.linearGradient(listOf(Violet.copy(alpha = a), Aqua.copy(alpha = a)))
+              } else {
+                  SolidColor(border)
+              }
+              Column(
+                  Modifier
+                      .clip(shape)
+                      .then(modifier)
+                      .background(fill)
+                      .border(1.dp, stroke, shape)
+                      .padding(16.dp),
+                  content = content
+              )
+          }
+
+          @Composable
+          fun Tag(text: String, color: Color = Violet) {
+              Box(
+                  Modifier
+                      .clip(RoundedCornerShape(50))
+                      .background(color.copy(alpha = 0.18f))
+                      .padding(horizontal = 10.dp, vertical = 4.dp)
+              ) {
+                  Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+              }
+          }
+
+          @Composable
+          fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+              val dark = LocalDark.current
+              Row(
+                  Modifier.horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                  options.forEachIndexed { i, label ->
+                      val sel = i == selected
+                      val off = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+                      val bg by animateColorAsState(if (sel) Violet else off, tween(250), label = "chip")
+                      Box(
+                          Modifier
+                              .clip(RoundedCornerShape(50))
+                              .background(bg)
+                              .clickable { onSelect(i) }
+                              .padding(horizontal = 18.dp, vertical = 10.dp)
+                      ) {
+                          Text(
+                              label,
+                              color = if (sel) Color.White else MaterialTheme.colorScheme.onBackground,
+                              fontWeight = FontWeight.SemiBold
+                          )
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun GradientButton(text: String, icon: ImageVector, enabled: Boolean, pulse: Boolean, onClick: () -> Unit) {
+              val inf = rememberInfiniteTransition(label = "pulse")
+              val s by inf.animateFloat(
+                  initialValue = 1f,
+                  targetValue = 1.035f,
+                  animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                  label = "s"
+              )
+              val shape = RoundedCornerShape(50)
+              val brush = if (enabled) {
+                  Brush.horizontalGradient(listOf(Violet, Sky, Aqua))
+              } else {
+                  Brush.horizontalGradient(listOf(Color.Gray.copy(alpha = 0.4f), Color.Gray.copy(alpha = 0.4f)))
+              }
+              Box(
+                  Modifier
+                      .fillMaxWidth()
+                      .height(58.dp)
+                      .scale(if (pulse && enabled) s else 1f)
+                      .clip(shape)
+                      .background(brush)
+                      .clickable(enabled = enabled, onClick = onClick),
+                  contentAlignment = Alignment.Center
+              ) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                      Icon(icon, contentDescription = null, tint = Color.White)
+                      Spacer(Modifier.width(10.dp))
+                      Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                  }
+              }
+          }
+
+          @Composable
+          fun SmallBtn(text: String, icon: ImageVector, color: Color = MaterialTheme.colorScheme.onBackground, onClick: () -> Unit) {
+              TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                  Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text(text, color = color, fontSize = 13.sp)
+              }
+          }
+
+          @Composable
+          fun ProgressRing(progress: Int, state: DlState, size: Dp = 64.dp) {
+              val dark = LocalDark.current
+              val p by animateFloatAsState(progress / 100f, tween(400), label = "ring")
+              val done = state == DlState.DONE
+              val pop by animateFloatAsState(
+                  if (done) 1f else 0f,
+                  spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                  label = "pop"
+              )
+              val track = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)
+              val sweep = if (done) Brush.linearGradient(listOf(Mint, Aqua)) else Brush.linearGradient(listOf(Violet, Aqua))
+              Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                  Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+                      val stroke = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                      drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
+                      val amount = if (done) 360f else 360f * p
+                      if (amount > 0f) {
+                          drawArc(brush = sweep, startAngle = -90f, sweepAngle = amount, useCenter = false, style = stroke)
+                      }
+                  }
+                  when (state) {
+                      DlState.DONE -> Icon(Icons.Rounded.Check, null, tint = Mint, modifier = Modifier.size(26.dp).scale(pop))
+                      DlState.PAUSED -> Icon(Icons.Rounded.Pause, null, tint = Amber, modifier = Modifier.size(24.dp))
+                      DlState.FAILED -> Icon(Icons.Rounded.Warning, null, tint = Rose, modifier = Modifier.size(24.dp))
+                      DlState.CANCELLED -> Icon(Icons.Rounded.Close, null, tint = dim(), modifier = Modifier.size(24.dp))
+                      else -> Text("$progress%", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                  }
+              }
+          }
+
+          class Particle(val x: Float, val vx: Float, val vy: Float, val color: Color, val size: Float, val rot: Float)
+
+          @Composable
+          fun Confetti() {
+              val trigger = AppStore.confetti
+              val anim = remember { Animatable(1f) }
+              var parts by remember { mutableStateOf(listOf<Particle>()) }
+              LaunchedEffect(trigger) {
+                  if (trigger > 0) {
+                      val r = java.util.Random()
+                      val colors = listOf(Violet, Sky, Aqua, Rose, Mint, Amber)
+                      parts = List(70) {
+                          Particle(
+                              r.nextFloat(),
+                              (r.nextFloat() - 0.5f) * 0.5f,
+                              0.5f + r.nextFloat() * 0.8f,
+                              colors[r.nextInt(colors.size)],
+                              8f + r.nextFloat() * 10f,
+                              r.nextFloat() * 360f
+                          )
+                      }
+                      anim.snapTo(0f)
+                      anim.animateTo(1f, tween(2200, easing = LinearEasing))
+                  }
+              }
+              val t = anim.value
+              if (t < 1f) {
+                  Canvas(Modifier.fillMaxSize()) {
+                      for (pt in parts) {
+                          val x = size.width * (pt.x + pt.vx * t)
+                          val y = -60f + size.height * pt.vy * t * 1.15f
+                          val c = pt.color.copy(alpha = 1f - t * t)
+                          rotate(pt.rot + 400f * t, pivot = Offset(x, y)) {
+                              drawRect(c, topLeft = Offset(x - pt.size / 2, y - pt.size / 3), size = Size(pt.size, pt.size * 0.6f))
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun Splash(onDone: () -> Unit) {
+              var visible by remember { mutableStateOf(true) }
+              val scale = remember { Animatable(0.5f) }
+              LaunchedEffect(Unit) {
+                  scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+                  delay(450)
+                  visible = false
+                  delay(450)
+                  onDone()
+              }
+              AnimatedVisibility(visible = visible, exit = fadeOut(tween(400))) {
+                  Box(
+                      Modifier
+                          .fillMaxSize()
+                          .background(Brush.linearGradient(listOf(Violet, Sky, Aqua))),
+                      contentAlignment = Alignment.Center
+                  ) {
+                      Column(Modifier.scale(scale.value), horizontalAlignment = Alignment.CenterHorizontally) {
+                          Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(88.dp))
+                          Spacer(Modifier.height(12.dp))
+                          Text("Video Downloader", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/naseer/grabber/Screens.kt << 'EOF'
+          @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+          package com.naseer.grabber
+
+          import android.app.Application
+          import android.content.ClipData
+          import android.content.ClipboardManager
+          import android.content.Context
+          import android.content.Intent
+          import android.net.Uri
+          import android.widget.Toast
+          import androidx.compose.animation.*
+          import androidx.compose.animation.core.*
+          import androidx.compose.foundation.*
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.rounded.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.alpha
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Brush
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.layout.ContentScale
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.text.TextStyle
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import coil.compose.AsyncImage
+          import kotlinx.coroutines.delay
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
+
+          val QUALITY_LABELS = listOf("480p", "720p", "1080p", "2K", "4K")
+          val QUALITY_HEIGHTS = listOf(480, 720, 1080, 1440, 2160)
+
+          fun toast(ctx: Context, s: String) {
+              Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
+          }
+
+          fun openUri(ctx: Context, uri: String, mime: String) {
+              try {
+                  val i = Intent(Intent.ACTION_VIEW)
+                      .setDataAndType(Uri.parse(uri), mime)
+                      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                  ctx.startActivity(i)
+              } catch (e: Exception) {
+                  toast(ctx, "Cannot open this file. It may have been moved or deleted.")
+              }
+          }
+
+          fun shareUri(ctx: Context, uri: String, mime: String) {
+              try {
+                  val i = Intent(Intent.ACTION_SEND)
+                      .setType(mime)
+                      .putExtra(Intent.EXTRA_STREAM, Uri.parse(uri))
+                      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                  ctx.startActivity(Intent.createChooser(i, "Share"))
+              } catch (e: Exception) {
+                  toast(ctx, "Cannot share this file.")
+              }
+          }
+
+          fun pasteFromClipboard(ctx: Context) {
+              val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+              val t = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+              val u = extractUrl(t)
+              if (u.isNotEmpty()) {
+                  HomeState.link = u
+              } else if (t.isNotBlank()) {
+                  HomeState.link = t.trim()
+              } else {
+                  toast(ctx, "Clipboard is empty")
+              }
+          }
+
+          fun addDownloads(ctx: Context) {
+              if (AppSettings.wifiOnly && !Net.isWifi(ctx)) {
+                  toast(ctx, "Wi-Fi only is ON. Connect to Wi-Fi or turn it off in Settings.")
+                  return
+              }
+              val h = QUALITY_HEIGHTS[HomeState.qIdx]
+              val fmt = if (HomeState.aIdx == 0) "mp3" else "m4a"
+              val audio = HomeState.audio
+              val pl = HomeState.playlist
+              var added = 0
+              if (pl != null) {
+                  for (e in pl) {
+                      if (!e.selected) continue
+                      val it = AppStore.newItem(e.url, h, audio, fmt, e.title, "")
+                      DownloadService.enqueue(ctx, it.id)
+                      added++
+                  }
+              } else {
+                  val url = HomeState.link.trim()
+                  val p = HomeState.preview
+                  val it = AppStore.newItem(url, h, audio, fmt, p?.title ?: url, p?.thumb ?: "")
+                  DownloadService.enqueue(ctx, it.id)
+                  added = 1
+              }
+              HomeState.reset()
+              toast(ctx, if (added == 1) "Added to Downloads" else "$added videos added to Downloads")
+          }
+
+          @Composable
+          fun Thumb(url: String, audio: Boolean, modifier: Modifier) {
+              Box(
+                  modifier
+                      .clip(RoundedCornerShape(14.dp))
+                      .background(Brush.linearGradient(listOf(Violet.copy(alpha = 0.55f), Sky.copy(alpha = 0.55f)))),
+                  contentAlignment = Alignment.Center
+              ) {
+                  if (url.isNotEmpty()) {
+                      AsyncImage(
+                          model = url,
+                          contentDescription = null,
+                          contentScale = ContentScale.Crop,
+                          modifier = Modifier.fillMaxSize()
+                      )
+                  } else {
+                      Icon(
+                          if (audio) Icons.Rounded.MusicNote else Icons.Rounded.Movie,
+                          contentDescription = null,
+                          tint = Color.White
+                      )
+                  }
+              }
+          }
+
+          @Composable
+          fun EmptyState(title: String, sub: String) {
+              Column(
+                  Modifier.fillMaxSize().padding(32.dp),
+                  verticalArrangement = Arrangement.Center,
+                  horizontalAlignment = Alignment.CenterHorizontally
+              ) {
+                  Icon(Icons.Rounded.Download, contentDescription = null, tint = Violet.copy(alpha = 0.6f), modifier = Modifier.size(64.dp))
+                  Spacer(Modifier.height(12.dp))
+                  Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                  Spacer(Modifier.height(6.dp))
+                  Text(sub, color = dim(), textAlign = TextAlign.Center)
+              }
+          }
+
+          @Composable
+          fun PreviewCard(p: PreviewInfo, heightSel: Int, audio: Boolean, showPlaylistBtn: Boolean, onPlaylist: () -> Unit) {
+              GlassCard(Modifier.fillMaxWidth()) {
+                  Box(
+                      Modifier
+                          .fillMaxWidth()
+                          .aspectRatio(16f / 9f)
+                          .clip(RoundedCornerShape(14.dp))
+                          .background(Color.Black.copy(alpha = 0.3f))
+                  ) {
+                      if (p.thumb.isNotEmpty()) {
+                          AsyncImage(
+                              model = p.thumb,
+                              contentDescription = null,
+                              contentScale = ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize()
+                          )
+                      }
+                      if (p.duration > 0L) {
+                          Box(
+                              Modifier
+                                  .align(Alignment.BottomEnd)
+                                  .padding(8.dp)
+                                  .clip(RoundedCornerShape(8.dp))
+                                  .background(Color.Black.copy(alpha = 0.7f))
+                                  .padding(horizontal = 8.dp, vertical = 3.dp)
+                          ) {
+                              Text(Fmt.dur(p.duration), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                          }
+                      }
+                  }
+                  Spacer(Modifier.height(12.dp))
+                  Text(p.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  if (p.uploader.isNotEmpty()) {
+                      Text(p.uploader, fontSize = 13.sp, color = dim())
+                  }
+                  Spacer(Modifier.height(10.dp))
+                  val est = Probe.estimate(p, heightSel, audio)
+                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Tag(if (audio) "Audio" else "Up to ${p.maxHeight}p", Sky)
+                      if (est > 0L) Tag("About " + Fmt.size(est), Aqua)
+                  }
+                  if (!audio && p.maxHeight in 1 until heightSel) {
+                      Spacer(Modifier.height(8.dp))
+                      Text(
+                          "Only up to ${p.maxHeight}p is available. The best available quality will be downloaded.",
+                          color = Amber,
+                          fontSize = 12.sp
+                      )
+                  }
+                  if (showPlaylistBtn) {
+                      TextButton(onClick = onPlaylist) { Text("Part of a playlist. Load playlist") }
+                  }
+              }
+          }
+
+          @Composable
+          fun PlaylistCard(list: List<PlEntry>) {
+              GlassCard(Modifier.fillMaxWidth()) {
+                  val selected = list.count { it.selected }
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                      Column(Modifier.weight(1f)) {
+                          Text("Playlist", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                          Text("$selected of ${list.size} selected", fontSize = 12.sp, color = dim())
+                      }
+                      TextButton(onClick = {
+                          val all = selected < list.size
+                          for (e in list) e.selected = all
+                      }) { Text(if (selected < list.size) "Select all" else "Select none") }
+                  }
+                  for (e in list) {
+                      Row(
+                          Modifier.fillMaxWidth().clickable { e.selected = !e.selected },
+                          verticalAlignment = Alignment.CenterVertically
+                      ) {
+                          Checkbox(checked = e.selected, onCheckedChange = { e.selected = it })
+                          Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun HomeScreen() {
+              val ctx = LocalContext.current
+              val app = ctx.applicationContext as Application
+              val link = HomeState.link.trim()
+              val valid = isUrl(link)
+
+              LaunchedEffect(HomeState.link) {
+                  val u = HomeState.link.trim()
+                  if (isUrl(u) && u != HomeState.previewedUrl) {
+                      delay(700)
+                      if (u == HomeState.link.trim()) HomeState.startPreview(app, u)
+                  }
+              }
+
+              Column(
+                  Modifier
+                      .fillMaxSize()
+                      .imePadding()
+                      .verticalScroll(rememberScrollState())
+                      .padding(horizontal = 18.dp, vertical = 12.dp),
+                  verticalArrangement = Arrangement.spacedBy(14.dp)
+              ) {
+                  Text(
+                      "Video Downloader",
+                      style = TextStyle(
+                          brush = Brush.linearGradient(listOf(Violet, Aqua)),
+                          fontSize = 32.sp,
+                          fontWeight = FontWeight.ExtraBold
+                      )
+                  )
+                  Text("Paste a link. Pick quality. Done.", fontSize = 15.sp, color = dim())
+
+                  val clip = AppStore.clipLink
+                  AnimatedVisibility(
+                      visible = clip.isNotEmpty() && clip != link,
+                      enter = fadeIn() + expandVertically(),
+                      exit = fadeOut() + shrinkVertically()
+                  ) {
+                      GlassCard(
+                          Modifier.fillMaxWidth().clickable {
+                              HomeState.link = clip
+                              AppStore.clipLink = ""
+                          }
+                      ) {
+                          Row(verticalAlignment = Alignment.CenterVertically) {
+                              Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = Aqua)
+                              Spacer(Modifier.width(12.dp))
+                              Column(Modifier.weight(1f)) {
+                                  Text("Link found in clipboard", fontWeight = FontWeight.SemiBold)
+                                  Text(clip, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = dim())
+                              }
+                              Text("Paste", color = Violet, fontWeight = FontWeight.Bold)
+                          }
+                      }
+                  }
+
+                  OutlinedTextField(
+                      value = HomeState.link,
+                      onValueChange = { HomeState.link = it },
+                      modifier = Modifier.fillMaxWidth(),
+                      placeholder = { Text("Paste video link here") },
+                      leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                      trailingIcon = {
+                          Row {
+                              if (HomeState.link.isNotEmpty()) {
+                                  IconButton(onClick = { HomeState.reset() }) {
+                                      Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                                  }
+                              }
+                              IconButton(onClick = { pasteFromClipboard(ctx) }) {
+                                  Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste")
+                              }
+                          }
+                      },
+                      shape = RoundedCornerShape(18.dp),
+                      maxLines = 3,
+                      colors = OutlinedTextFieldDefaults.colors(
+                          focusedBorderColor = Violet,
+                          unfocusedBorderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f)
+                      )
+                  )
+
+                  ChipRow(listOf("Video", "Audio only"), if (HomeState.audio) 1 else 0) {
+                      HomeState.audio = it == 1
+                  }
+                  if (HomeState.audio) {
+                      ChipRow(listOf("MP3", "M4A"), HomeState.aIdx) { HomeState.aIdx = it }
+                  } else {
+                      ChipRow(QUALITY_LABELS, HomeState.qIdx) { HomeState.qIdx = it }
+                  }
+
+                  AnimatedVisibility(visible = HomeState.loading) {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          CircularProgressIndicator(Modifier.size(22.dp), color = Aqua, strokeWidth = 2.5.dp)
+                          Spacer(Modifier.width(12.dp))
+                          Text("Reading video info...", color = dim())
+                      }
+                  }
+
+                  if (HomeState.error.isNotEmpty()) {
+                      GlassCard(Modifier.fillMaxWidth()) {
+                          Text("Could not read this link", color = Rose, fontWeight = FontWeight.Bold)
+                          Spacer(Modifier.height(4.dp))
+                          Text(HomeState.error, fontSize = 13.sp, color = dim())
+                          Spacer(Modifier.height(4.dp))
+                          Text("You can still try Download.", fontSize = 12.sp, color = dim())
+                      }
+                  }
+
+                  val pv = HomeState.preview
+                  AnimatedVisibility(
+                      visible = pv != null,
+                      enter = fadeIn() + slideInVertically { it / 4 },
+                      exit = fadeOut()
+                  ) {
+                      if (pv != null) {
+                          PreviewCard(
+                              pv,
+                              QUALITY_HEIGHTS[HomeState.qIdx],
+                              HomeState.audio,
+                              link.contains("list="),
+                              onPlaylist = { HomeState.loadPlaylist(app, link) }
+                          )
+                      }
+                  }
+
+                  val pl = HomeState.playlist
+                  AnimatedVisibility(visible = pl != null, enter = fadeIn() + expandVertically(), exit = fadeOut()) {
+                      if (pl != null) PlaylistCard(pl)
+                  }
+
+                  val count = pl?.count { it.selected } ?: 1
+                  val can = valid && count > 0
+                  val label = when {
+                      pl != null -> "Download $count video" + (if (count == 1) "" else "s")
+                      HomeState.audio -> "Download audio"
+                      else -> "Download"
+                  }
+                  GradientButton(label, Icons.Rounded.Download, can, can) { addDownloads(ctx) }
+                  Spacer(Modifier.height(24.dp))
+              }
+          }
+
+          fun statusText(item: DlItem): String {
+              return when (item.state) {
+                  DlState.QUEUED -> "Waiting in queue..."
+                  DlState.RUNNING -> {
+                      var s = if (item.progress > 0) "Downloading ${item.progress}%" else "Starting..."
+                      if (item.speed.isNotEmpty()) s += "  |  " + item.speed
+                      if (item.eta.isNotEmpty()) s += "  |  " + item.eta + " left"
+                      if (item.message.isNotEmpty()) s += "\n" + item.message
+                      s
+                  }
+                  DlState.PAUSED -> "Paused. Tap Resume to continue."
+                  DlState.DONE -> "Saved: " + item.fileName
+                  DlState.FAILED -> "Failed: " + item.message
+                  DlState.CANCELLED -> "Cancelled"
+              }
+          }
+
+          @Composable
+          fun DownloadCard(item: DlItem) {
+              val ctx = LocalContext.current
+              var shown by remember { mutableStateOf(false) }
+              LaunchedEffect(Unit) { shown = true }
+              LaunchedEffect(item.state) {
+                  if (item.state == DlState.CANCELLED) {
+                      delay(1500)
+                      AppStore.items.remove(item)
+                  }
+              }
+              val fade by animateFloatAsState(if (item.state == DlState.CANCELLED) 0.3f else 1f, tween(500), label = "fade")
+              AnimatedVisibility(
+                  visible = shown,
+                  enter = fadeIn(tween(400)) + slideInVertically(tween(400)) { it / 3 }
+              ) {
+                  GlassCard(Modifier.fillMaxWidth().alpha(fade), glow = item.state == DlState.RUNNING) {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          Thumb(item.thumb, item.audio, Modifier.size(64.dp))
+                          Spacer(Modifier.width(12.dp))
+                          Column(Modifier.weight(1f)) {
+                              Text(
+                                  item.title,
+                                  maxLines = 2,
+                                  overflow = TextOverflow.Ellipsis,
+                                  fontWeight = FontWeight.SemiBold,
+                                  fontSize = 15.sp
+                              )
+                              Spacer(Modifier.height(4.dp))
+                              Text(
+                                  statusText(item),
+                                  fontSize = 12.sp,
+                                  color = if (item.state == DlState.FAILED) Rose else dim(),
+                                  maxLines = 4,
+                                  overflow = TextOverflow.Ellipsis
+                              )
+                          }
+                          Spacer(Modifier.width(8.dp))
+                          ProgressRing(item.progress, item.state)
+                      }
+                      Spacer(Modifier.height(8.dp))
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          Tag(item.qualityLabel())
+                          Spacer(Modifier.weight(1f))
+                          when (item.state) {
+                              DlState.RUNNING -> {
+                                  SmallBtn("Pause", Icons.Rounded.Pause, Amber) { DownloadService.pause(ctx, item.id) }
+                                  SmallBtn("Cancel", Icons.Rounded.Close, Rose) { DownloadService.cancel(ctx, item.id) }
+                              }
+                              DlState.QUEUED -> {
+                                  SmallBtn("Cancel", Icons.Rounded.Close, Rose) { DownloadService.cancel(ctx, item.id) }
+                              }
+                              DlState.PAUSED -> {
+                                  SmallBtn("Resume", Icons.Rounded.PlayArrow, Mint) { AppStore.resume(ctx, item) }
+                                  SmallBtn("Cancel", Icons.Rounded.Close, Rose) { AppStore.discard(ctx, item) }
+                              }
+                              DlState.FAILED -> {
+                                  SmallBtn("Copy error", Icons.Rounded.ContentPaste) {
+                                      val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                      cm.setPrimaryClip(ClipData.newPlainText("error", item.url + "\n" + item.message))
+                                      toast(ctx, "Error copied")
+                                  }
+                                  SmallBtn("Retry", Icons.Rounded.Refresh, Aqua) { AppStore.retry(ctx, item) }
+                                  SmallBtn("Remove", Icons.Rounded.Delete, Rose) { AppStore.items.remove(item) }
+                              }
+                              DlState.DONE -> {
+                                  SmallBtn("Play", Icons.Rounded.PlayArrow, Mint) { openUri(ctx, item.uri, item.mime) }
+                                  SmallBtn("Share", Icons.Rounded.Share) { shareUri(ctx, item.uri, item.mime) }
+                              }
+                              DlState.CANCELLED -> {
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun DownloadsScreen() {
+              Column(Modifier.fillMaxSize()) {
+                  Row(
+                      Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp),
+                      verticalAlignment = Alignment.CenterVertically
+                  ) {
+                      Text("Downloads", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                      TextButton(onClick = { AppStore.clearFinished() }) { Text("Clear finished") }
+                  }
+                  if (AppStore.items.isEmpty()) {
+                      EmptyState("No downloads yet", "Paste a link on the Home tab and tap Download.")
+                  } else {
+                      LazyColumn(
+                          contentPadding = PaddingValues(18.dp),
+                          verticalArrangement = Arrangement.spacedBy(12.dp)
+                      ) {
+                          items(AppStore.items, key = { it.id }) { item -> DownloadCard(item) }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun HistoryCard(e: HistoryEntry, onDelete: () -> Unit) {
+              val ctx = LocalContext.current
+              val date = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(e.time))
+              GlassCard(Modifier.fillMaxWidth()) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                      Thumb(e.thumb, e.audio, Modifier.size(64.dp))
+                      Spacer(Modifier.width(12.dp))
+                      Column(Modifier.weight(1f)) {
+                          Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                          Spacer(Modifier.height(4.dp))
+                          Text(e.quality + "  |  " + Fmt.size(e.size) + "  |  " + date, fontSize = 12.sp, color = dim())
+                      }
+                  }
+                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                      SmallBtn("Play", Icons.Rounded.PlayArrow, Mint) { openUri(ctx, e.uri, e.mime) }
+                      SmallBtn("Share", Icons.Rounded.Share) { shareUri(ctx, e.uri, e.mime) }
+                      SmallBtn("Delete", Icons.Rounded.Delete, Rose) { onDelete() }
+                  }
+              }
+          }
+
+          @Composable
+          fun HistoryScreen() {
+              val ctx = LocalContext.current
+              var target by remember { mutableStateOf<HistoryEntry?>(null) }
+              Column(Modifier.fillMaxSize()) {
+                  Text(
+                      "History",
+                      fontSize = 28.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      modifier = Modifier.padding(start = 18.dp, top = 12.dp)
+                  )
+                  if (AppStore.history.isEmpty()) {
+                      EmptyState("Nothing here yet", "Finished downloads will appear here.")
+                  } else {
+                      LazyColumn(
+                          contentPadding = PaddingValues(18.dp),
+                          verticalArrangement = Arrangement.spacedBy(12.dp)
+                      ) {
+                          items(AppStore.history.toList()) { e -> HistoryCard(e) { target = e } }
+                      }
+                  }
+              }
+              val t = target
+              if (t != null) {
+                  AlertDialog(
+                      onDismissRequest = { target = null },
+                      title = { Text("Delete this download?") },
+                      text = { Text(t.title) },
+                      confirmButton = {
+                          TextButton(onClick = {
+                              try {
+                                  ctx.contentResolver.delete(Uri.parse(t.uri), null, null)
+                              } catch (ex: Exception) {
+                              }
+                              AppStore.removeHistory(t)
+                              target = null
+                          }) { Text("Delete file", color = Rose) }
+                      },
+                      dismissButton = {
+                          TextButton(onClick = {
+                              AppStore.removeHistory(t)
+                              target = null
+                          }) { Text("Remove from list") }
+                      }
+                  )
+              }
+          }
+
+          @Composable
+          fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                  Column(Modifier.weight(1f)) {
+                      Text(title, fontWeight = FontWeight.SemiBold)
+                      Text(sub, fontSize = 12.sp, color = dim())
+                  }
+                  Switch(checked = checked, onCheckedChange = onChange)
+              }
+          }
+
+          @Composable
+          fun SettingsScreen() {
+              val ctx = LocalContext.current
+              val app = ctx.applicationContext as Application
+              var confirmClear by remember { mutableStateOf(false) }
+              Column(
+                  Modifier
+                      .fillMaxSize()
+                      .imePadding()
+                      .verticalScroll(rememberScrollState())
+                      .padding(18.dp),
+                  verticalArrangement = Arrangement.spacedBy(14.dp)
+              ) {
+                  Text("Settings", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+
+                  GlassCard(Modifier.fillMaxWidth()) {
+                      Text("Theme", fontWeight = FontWeight.SemiBold)
+                      Spacer(Modifier.height(10.dp))
+                      ChipRow(listOf("Dark", "Light", "System"), AppSettings.theme) {
+                          AppSettings.theme = it
+                          AppSettings.save()
+                      }
+                  }
+
+                  GlassCard(Modifier.fillMaxWidth()) {
+                      Text("Default quality", fontWeight = FontWeight.SemiBold)
+                      Spacer(Modifier.height(10.dp))
+                      ChipRow(QUALITY_LABELS, AppSettings.defaultQuality) {
+                          AppSettings.defaultQuality = it
+                          HomeState.qIdx = it
+                          AppSettings.save()
+                      }
+                  }
+
+                  GlassCard(Modifier.fillMaxWidth()) {
+                      SwitchRow("Wi-Fi only", "Do not download on mobile data", AppSettings.wifiOnly) {
+                          AppSettings.wifiOnly = it
+                          AppSettings.save()
+                      }
+                      Spacer(Modifier.height(14.dp))
+                      SwitchRow("Update engine on open", "Keeps the download engine fresh", AppSettings.autoUpdate) {
+                          AppSettings.autoUpdate = it
+                          AppSettings.save()
+                      }
+                  }
+
+                  GlassCard(Modifier.fillMaxWidth()) {
+                      Text("Save folder name", fontWeight = FontWeight.SemiBold)
+                      Spacer(Modifier.height(8.dp))
+                      OutlinedTextField(
+                          value = AppSettings.folder,
+                          onValueChange = {
+                              AppSettings.folder = it
+                              AppSettings.save()
+                          },
+                          singleLine = true,
+                          modifier = Modifier.fillMaxWidth(),
+                          shape = RoundedCornerShape(14.dp)
+                      )
+                      Spacer(Modifier.height(6.dp))
+                      Text("Videos go to Movies/${AppSettings.folderName()}. Audio goes to Music/${AppSettings.folderName()}.", fontSize = 12.sp, color = dim())
+                  }
+
+                  GlassCard(Modifier.fillMaxWidth()) {
+                      Text("Download engine", fontWeight = FontWeight.SemiBold)
+                      Spacer(Modifier.height(6.dp))
+                      Text(AppStore.engineStatus, fontSize = 13.sp, color = dim())
+                      Spacer(Modifier.height(10.dp))
+                      OutlinedButton(onClick = {
+                          if (AppStore.activeCount() > 0) {
+                              toast(ctx, "Wait for current downloads to finish")
+                          } else {
+                              AppStore.engineStatus = "Updating engine..."
+                              Thread {
+                                  val m = try {
+                                      "Engine: " + Engine.updateOnce(app, true)
+                                  } catch (e: Exception) {
+                                      "Update failed: " + Fmt.clean(e.message)
+                                  }
+                                  AppStore.engineStatus = m
+                              }.start()
+                          }
+                      }) { Text("Update engine now") }
+                  }
+
+                  GlassCard(Modifier.fillMaxWidth()) {
+                      Text("History", fontWeight = FontWeight.SemiBold)
+                      Spacer(Modifier.height(8.dp))
+                      OutlinedButton(onClick = { confirmClear = true }) { Text("Clear history list") }
+                  }
+
+                  Text(
+                      "Video Downloader 4.0",
+                      modifier = Modifier.fillMaxWidth(),
+                      textAlign = TextAlign.Center,
+                      fontSize = 12.sp,
+                      color = dim()
+                  )
+                  Spacer(Modifier.height(16.dp))
+              }
+              if (confirmClear) {
+                  AlertDialog(
+                      onDismissRequest = { confirmClear = false },
+                      title = { Text("Clear history list?") },
+                      text = { Text("The video files stay on your phone. Only the list is cleared.") },
+                      confirmButton = {
+                          TextButton(onClick = {
+                              AppStore.clearHistory()
+                              confirmClear = false
+                          }) { Text("Clear", color = Rose) }
+                      },
+                      dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+                  )
+              }
+          }
+
+          @Composable
+          fun NavBar(tab: Int, badge: Int, onSelect: (Int) -> Unit) {
+              val dark = LocalDark.current
+              val tabs = listOf(
+                  "Home" to Icons.Rounded.Home,
+                  "Downloads" to Icons.Rounded.Download,
+                  "History" to Icons.Rounded.History,
+                  "Settings" to Icons.Rounded.Settings
+              )
+              NavigationBar(
+                  containerColor = if (dark) Color(0xEB0F0F1A) else Color(0xEBFFFFFF),
+                  contentColor = MaterialTheme.colorScheme.onBackground
+              ) {
+                  tabs.forEachIndexed { i, pair ->
+                      NavigationBarItem(
+                          selected = tab == i,
+                          onClick = { onSelect(i) },
+                          icon = {
+                              if (i == 1 && badge > 0) {
+                                  BadgedBox(badge = { Badge { Text("$badge") } }) {
+                                      Icon(pair.second, contentDescription = pair.first)
+                                  }
+                              } else {
+                                  Icon(pair.second, contentDescription = pair.first)
+                              }
+                          },
+                          label = { Text(pair.first) },
+                          colors = NavigationBarItemDefaults.colors(
+                              selectedIconColor = Violet,
+                              selectedTextColor = Violet,
+                              indicatorColor = Violet.copy(alpha = 0.22f),
+                              unselectedIconColor = dim(),
+                              unselectedTextColor = dim()
+                          )
+                      )
+                  }
+              }
+          }
+
+          @Composable
+          fun App() {
+              AppTheme {
+                  var tab by remember { mutableIntStateOf(0) }
+                  var showSplash by remember { mutableStateOf(true) }
+                  Box(Modifier.fillMaxSize()) {
+                      AnimatedBackground()
+                      Scaffold(
+                          containerColor = Color.Transparent,
+                          contentColor = MaterialTheme.colorScheme.onBackground,
+                          bottomBar = { NavBar(tab, AppStore.activeCount()) { tab = it } }
+                      ) { pad ->
+                          Box(Modifier.padding(pad).fillMaxSize()) {
+                              Crossfade(targetState = tab, animationSpec = tween(300), label = "tabs") { t ->
+                                  when (t) {
+                                      0 -> HomeScreen()
+                                      1 -> DownloadsScreen()
+                                      2 -> HistoryScreen()
+                                      else -> SettingsScreen()
+                                  }
+                              }
+                          }
+                      }
+                      Confetti()
+                      if (showSplash) Splash { showSplash = false }
+                  }
               }
           }
           EOF
@@ -560,293 +2216,4 @@ jobs:
           cat > app/src/main/java/com/naseer/grabber/MainActivity.kt << 'EOF'
           package com.naseer.grabber
 
-          import android.app.Activity
-          import android.content.ClipboardManager
-          import android.content.Context
-          import android.content.Intent
-          import android.content.pm.PackageManager
-          import android.os.Build
-          import android.os.Bundle
-          import android.text.InputType
-          import android.text.TextUtils
-          import android.view.View
-          import android.view.ViewGroup
-          import android.widget.ArrayAdapter
-          import android.widget.Button
-          import android.widget.EditText
-          import android.widget.LinearLayout
-          import android.widget.ProgressBar
-          import android.widget.ScrollView
-          import android.widget.Spinner
-          import android.widget.TextView
-
-          class MainActivity : Activity() {
-
-              private class Row(
-                  val title: TextView,
-                  val sub: TextView,
-                  val bar: ProgressBar,
-                  val cancel: Button
-              )
-
-              private lateinit var urlBox: EditText
-              private lateinit var status: TextView
-              private lateinit var quality: Spinner
-              private lateinit var updBtn: Button
-              private lateinit var list: LinearLayout
-              private val rows = HashMap<Int, Row>()
-
-              private val labels = listOf("480p", "720p", "1080p (Full HD)", "1440p (2K)", "2160p (4K)")
-              private val heights = listOf(480, 720, 1080, 1440, 2160)
-
-              private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  val pad = dp(16)
-
-                  val scroll = ScrollView(this)
-                  val root = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      setPadding(pad, pad * 3, pad, pad)
-                  }
-                  scroll.addView(root)
-
-                  val title = TextView(this).apply {
-                      text = "Video Downloader"
-                      textSize = 28f
-                  }
-
-                  urlBox = EditText(this).apply {
-                      hint = "Paste video link here"
-                      inputType = InputType.TYPE_TEXT_VARIATION_URI
-                      setSingleLine(false)
-                      minLines = 2
-                  }
-
-                  val pasteBtn = Button(this).apply {
-                      text = "Paste from clipboard"
-                      setOnClickListener {
-                          val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                          val t = cm.primaryClip?.getItemAt(0)?.text
-                          if (t != null) urlBox.setText(cleanUrl(t.toString()))
-                      }
-                  }
-
-                  val qLabel = TextView(this).apply {
-                      text = "Quality"
-                      textSize = 14f
-                  }
-
-                  quality = Spinner(this).apply {
-                      adapter = ArrayAdapter(
-                          this@MainActivity,
-                          android.R.layout.simple_spinner_dropdown_item,
-                          labels
-                      )
-                      setSelection(2)
-                  }
-
-                  val goBtn = Button(this).apply {
-                      text = "Download"
-                      setOnClickListener { startDownload() }
-                  }
-
-                  status = TextView(this).apply {
-                      text = "Starting engine..."
-                      textSize = 14f
-                  }
-
-                  updBtn = Button(this).apply {
-                      text = "Update engine"
-                      isEnabled = false
-                      setOnClickListener { updateEngine() }
-                  }
-
-                  val listTitle = TextView(this).apply {
-                      text = "Downloads"
-                      textSize = 20f
-                      setPadding(0, dp(16), 0, 0)
-                  }
-
-                  list = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                  }
-
-                  root.addView(title)
-                  root.addView(urlBox)
-                  root.addView(pasteBtn)
-                  root.addView(qLabel)
-                  root.addView(quality)
-                  root.addView(goBtn)
-                  root.addView(status)
-                  root.addView(updBtn)
-                  root.addView(listTitle)
-                  root.addView(list)
-                  setContentView(scroll)
-
-                  handleShare(intent)
-
-                  if (Build.VERSION.SDK_INT >= 33 &&
-                      checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                  ) {
-                      requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-                  }
-
-                  Thread {
-                      try {
-                          Engine.ensure(application)
-                      } catch (e: Exception) {
-                          runOnUiThread { status.text = "Engine failed to start: ${e.message}" }
-                          return@Thread
-                      }
-                      runOnUiThread { status.text = "Updating engine..." }
-                      try {
-                          Engine.updateOnce(application, false)
-                      } catch (e: Exception) {
-                      }
-                      runOnUiThread {
-                          updBtn.isEnabled = true
-                          status.text = "Ready. Paste a link, pick quality, tap Download."
-                      }
-                  }.start()
-              }
-
-              override fun onResume() {
-                  super.onResume()
-                  Store.listener = { refresh() }
-                  refresh()
-              }
-
-              override fun onPause() {
-                  Store.listener = null
-                  super.onPause()
-              }
-
-              override fun onNewIntent(intent: Intent?) {
-                  super.onNewIntent(intent)
-                  handleShare(intent)
-              }
-
-              private fun cleanUrl(t: String): String {
-                  return Regex("https?://\\S+").find(t)?.value ?: t.trim()
-              }
-
-              private fun handleShare(i: Intent?) {
-                  if (i?.action == Intent.ACTION_SEND) {
-                      val t = i.getStringExtra(Intent.EXTRA_TEXT)
-                      if (t != null) urlBox.setText(cleanUrl(t))
-                  }
-              }
-
-              private fun startDownload() {
-                  val url = cleanUrl(urlBox.text.toString())
-                  if (url.isEmpty()) {
-                      status.text = "Paste a link first."
-                      return
-                  }
-                  val h = heights[quality.selectedItemPosition]
-                  val item = Store.add(url, h)
-                  urlBox.setText("")
-                  status.text = "Added to downloads. You can paste another link now."
-                  DownloadService.enqueue(this, item.id)
-                  refresh()
-              }
-
-              private fun updateEngine() {
-                  if (Store.activeCount() > 0) {
-                      status.text = "Update the engine after current downloads finish."
-                      return
-                  }
-                  updBtn.isEnabled = false
-                  status.text = "Updating engine..."
-                  Thread {
-                      val msg = try {
-                          "Engine update: " + Engine.updateOnce(application, true)
-                      } catch (e: Exception) {
-                          "Update failed: ${e.message}"
-                      }
-                      runOnUiThread {
-                          status.text = msg
-                          updBtn.isEnabled = true
-                      }
-                  }.start()
-              }
-
-              private fun refresh() {
-                  val snap = Store.items.toList()
-                  for (item in snap.asReversed()) {
-                      var row = rows[item.id]
-                      if (row == null) {
-                          row = makeRow(item)
-                          rows[item.id] = row
-                      }
-                      update(row, item)
-                  }
-              }
-
-              private fun makeRow(item: Item): Row {
-                  val box = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      setPadding(dp(10), dp(10), dp(10), dp(10))
-                      setBackgroundColor(0x14000000)
-                  }
-                  val title = TextView(this).apply {
-                      textSize = 15f
-                      maxLines = 2
-                      ellipsize = TextUtils.TruncateAt.END
-                  }
-                  val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                      max = 100
-                  }
-                  val sub = TextView(this).apply { textSize = 13f }
-                  val cancel = Button(this).apply {
-                      text = "Cancel"
-                      setOnClickListener { DownloadService.cancel(this@MainActivity, item.id) }
-                  }
-                  box.addView(title)
-                  box.addView(bar)
-                  box.addView(sub)
-                  box.addView(cancel)
-                  val lp = LinearLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.WRAP_CONTENT
-                  ).apply { setMargins(0, dp(10), 0, 0) }
-                  list.addView(box, 0, lp)
-                  return Row(title, sub, bar, cancel)
-              }
-
-              private fun update(row: Row, item: Item) {
-                  row.title.text = item.title
-                  row.bar.progress = item.progress
-                  val st = when (item.state) {
-                      State.QUEUED -> "Waiting..."
-                      State.RUNNING -> "Downloading ${item.progress}%"
-                      State.DONE -> "Done: ${item.fileName}"
-                      State.FAILED -> "Failed: ${item.message}"
-                      State.CANCELLED -> "Cancelled"
-                  }
-                  var text = item.qualityLabel() + "  |  " + st
-                  if (item.message.isNotEmpty() && (item.state == State.RUNNING || item.state == State.DONE)) {
-                      text += "\n" + item.message
-                  }
-                  row.sub.text = text
-                  row.cancel.visibility = if (item.isActive()) View.VISIBLE else View.GONE
-                  row.bar.visibility = if (item.state == State.CANCELLED || item.state == State.FAILED) View.GONE else View.VISIBLE
-              }
-          }
-          EOF
-
-      - name: Build APK
-        run: gradle assembleDebug --no-daemon
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Video-Downloader-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Video Downloader build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          import android.Mw
